@@ -24,7 +24,7 @@ const isFriend = userInfo[senderID].isFriend;
 
 if (isFriend) {
 return api.sendMessage(
-`╭━〔 💎 𝗦𝗜𝗬𝗔𝗠 𝗕𝗢𝗧 〕━╮
+`╭━〔 💎 𝐌𝐀𝐑𝐈𝐘𝐀 𝗕𝗢𝗧 〕━╮
 ┃ 🌸 হ্যালো ${name} !
 ┃ 🤝 তুমি আগেই আমার
 ┃ 💖 Friend List এ আছো
@@ -49,7 +49,7 @@ const senderRequest = listRequest.find(u => u.node.id == senderID);
 
 if (!senderRequest) {
 return api.sendMessage(
-`╭━〔 🌙 𝗦𝗜𝗬𝗔𝗠 𝗕𝗢𝗧 〕━╮
+`╭━〔 🌙 𝐌𝐀𝐑𝐈𝐘𝐀 𝗕𝗢𝗧 〕━╮
 ┃ 🌸 হেই ${name} !
 ┃ ⚠️ তোমার কোনো
 ┃ 📥 Pending Request পাইনি
@@ -61,7 +61,7 @@ threadID, messageID);
 const formAccept = {
 av: api.getCurrentUserID(),
 fb_api_req_friendly_name: "FriendingCometFriendRequestConfirmMutation",
-fb_api_caller_class: "Siyam",
+fb_api_caller_class: "Ariyan",
 doc_id: "61584641872032",
 variables: JSON.stringify({
 input: {
@@ -79,7 +79,7 @@ const res = await api.httpPost("https://www.facebook.com/api/graphql/", formAcce
 
 if (JSON.parse(res).errors) {
 return api.sendMessage(
-`╭━〔 💔 𝗦𝗜𝗬𝗔𝗠 𝗕𝗢𝗧 〕━╮
+`╭━〔 💔 𝐌𝐀𝐑𝐈𝐘𝐀 𝗕𝗢𝗧 〕━╮
 ┃ 😔  সরি ${name}
 ┃ ⚠️ তোমার Request টি
 ┃ ❌ Accept করতে পারিনি
@@ -87,7 +87,7 @@ return api.sendMessage(
 threadID, messageID);
 } else {
 return api.sendMessage(
-`╔〔 ✅ SIYAM SUCCESS 〕╗
+`╔〔 ✅ ARIYAN SUCCESS 〕╗
 ┃ 🎉 অভিনন্দন ${name}!
 ┃ ✔️ তোমার Friend Request
 ┃ সফলভাবে Accept করা হয়েছে।
