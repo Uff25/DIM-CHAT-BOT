@@ -1,4 +1,4 @@
-const OWNER_UID = "61592677587804";
+const OWNER_UID = "100028959431665";
 // Global Memory State and Garbage Collection Initialization
 
 if (!global.__SiyamSpamRegistry) global.__SiyamSpamRegistry = new Map();
@@ -105,7 +105,7 @@ module.exports = {
 
     version: "3.0.3",
 
-    author: "👑𝆠፝𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑",
+    author: "👑𝆠፝𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑",
 
     role: 0,
 
