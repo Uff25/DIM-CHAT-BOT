@@ -1,164 +1,221 @@
+
 let designIndex = 0;
-const VISIBLE_AUTHOR = "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍";//নাম চেঞ্জ করলে ফাইল বন্ধ হয়ে যাবে
+
+const VISIBLE_AUTHOR = "ARIYAN SABBIR";
+const BRAND = "👑 𝐀𝐑𝐈𝐘𝐀𝐍 𝐒𝐀𝐁𝐁𝐈𝐑 👑";
 
 module.exports = {
-  config: {
-    name: "join",
-    version: "1.2.0",
-    author: VISIBLE_AUTHOR,
-    countDown: 5,
-    role: 2,
-    shortDescription: "Get all group list and join by serial number",
-    category: "System",
-    guide: {
-      en: "{pn}"
-    }
-  },
+	config: {
+		name: "join",
+		version: "2.0.0",
+		author: VISIBLE_AUTHOR,
+		countDown: 5,
+		role: 2,
+		shortDescription: "Get group list and join by serial number",
+		category: "System",
+		guide: {
+			en: "{pn}"
+		}
+	},
 
-  onStart: async function ({ api, event }) {
-    const { threadID, messageID } = event;
+	onStart: async function ({ api, event }) {
+		const { threadID, messageID } = event;
 
-    try {
-      const allThreads = await api.getThreadList(20, null, ["INBOX"]) || [];
-      const groupList = allThreads.filter(t => t.isGroup && t.isSubscribed);
+		try {
+			const allThreads = await api.getThreadList(100, null, ["INBOX"]) || [];
+			const groupList = allThreads.filter(
+				t => t.isGroup && t.isSubscribed && t.threadID
+			);
 
-      if (!groupList || groupList.length === 0) {
-        const noGroupMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» ❌  বটের কাছে কোনো সচল গ্রুপের তথ্য পাওয়া যায়নি!
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-        return api.sendMessage(noGroupMsg, threadID, messageID);
-      }
+			if (!groupList.length) {
+				return api.sendMessage(
+					`${BRAND}
+━━━━━━━━━━━━━━━━━━
+❌ বটের কাছে কোনো সচল গ্রুপ পাওয়া যায়নি!
+━━━━━━━━━━━━━━━━━━
+🛡️ OFFICIAL SYSTEM`,
+					threadID,
+					messageID
+				);
+			}
 
-      const designs = [
-        (groupList) => {
-          let text = `📜 𝐆𝐫𝐨𝐮𝐩 𝐋𝐢𝐬𝐭 📜\n━━━━━━━━━━━━━━━━━\n`;
-          groupList.forEach((group, index) => {
-            text += `${index + 1}. ${group.name || "Unknown Group"}\n`;
-          });
-          text += `\n━━━━━━━━━━━━━━━━━\n👉 যে গ্রুপে জয়েন হতে চান, সেই সিরিয়াল নাম্বারটি লিখে রিপ্লাই দিন।`;
-          return text;
-        },
+			const designs = [
+				(list) => {
+					let text = `📜 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓 📜\n━━━━━━━━━━━━━━━━━━\n`;
 
-        (groupList) => {
-          let text = `╭─❖ 𝐕𝐈𝐏 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓 ❖─╮\n\n`;
-          groupList.forEach((group, index) => {
-            text += `┃ ${index + 1} ➤ ${group.name || "Unknown Group"}\n`;
-          });
-          text += `\n╰────────❖────────╯\n👑 𝗕𝗢𝗧 𝗢𝗪𝗡𝗘𝗥 👑\n👑 ${VISIBLE_AUTHOR} 👑\n\n🪬 যে গ্রুপে জয়েন হতে চান,\n🔢 সেই নাম্বারটি রিপ্লাই দিন।\n╰────────❖────────╯`;
-          return text;
-        },
+					list.forEach((group, index) => {
+						text += `${index + 1}. ${group.name || "Unknown Group"}\n`;
+					});
 
-        (groupList) => {
-          let text = `┏❖💠 𝐆𝐑𝐎𝐔𝐏 𝐏𝐀𝐍𝐄𝐋 💠❖┓\n`;
-          groupList.forEach((group, index) => {
-            text += ` 〔 ${index + 1} 〕${group.name || "Unknown Group"}\n`;
-          });
-          text += `\n┗━━❖━━━━━━━━━❖━━┛\n👑 𝗕𝗢𝗧 𝗢𝗪𝗡𝗘𝗥 👑\n👑 ${VISIBLE_AUTHOR} 👑\n\n👉 যে গ্রুপে জয়েন হতে চান, সেই নাম্বারটি রিপ্লাই দিন।\n┗━━❖━━━ ━━━ ━━━❖━━┛`;
-          return text;
-        },
+					text += `\n━━━━━━━━━━━━━━━━━━\n👉 যে গ্রুপে জয়েন হতে চান, সেই সিরিয়াল নাম্বারটি রিপ্লাই দিন।`;
+					text += `\n\n👑 ${VISIBLE_AUTHOR}`;
 
-        (groupList) => {
-          let text = `» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑\n───────────────\n» 📜  𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓:\n\n`;
-          groupList.forEach((group, index) => {
-            text += `» ${index + 1}. ${group.name || "Unknown Group"}\n`;
-          });
-          text += `───────────────\n» 🔢  যে গ্রুপে জয়েন হতে চান, রিপ্লাই দিন!\n───────────────\n» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-          return text;
-        }
-      ];
+					return text;
+				},
 
-      const msg = designs[designIndex](groupList);
+				(list) => {
+					let text = `╭─❖ 𝐕𝐈𝐏 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓 ❖─╮\n\n`;
 
-      designIndex++;
-      if (designIndex >= designs.length) {
-        designIndex = 0;
-      }
+					list.forEach((group, index) => {
+						text += `┃ ${index + 1} ➤ ${group.name || "Unknown Group"}\n`;
+					});
 
-      return api.sendMessage(msg, threadID, (err, info) => {
-        if (err) return console.log(err);
+					text += `\n╰────────❖────────╯`;
+					text += `\n👑 𝐁𝐎𝐓 𝐎𝐖𝐍𝐄𝐑`;
+					text += `\n👑 ${VISIBLE_AUTHOR}`;
+					text += `\n\n🪬 যে গ্রুপে জয়েন হতে চান,`;
+					text += `\n🔢 সেই নাম্বারটি রিপ্লাই দিন।`;
 
-        global.GoatBot.onReply.set(info.messageID, {
-          commandName: this.config.name,
-          messageID: info.messageID,
-          author: event.senderID,
-          groupList
-        });
-      }, messageID);
+					return text;
+				},
 
-    } catch (e) {
-      console.error(e);
-      const errorMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» ❌ গ্রুপের লিস্ট পাওয়া যাচ্ছে না। 
-» 🥱 কিছুক্ষণ পর চেষ্টা করুন!
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-      return api.sendMessage(errorMsg, threadID, messageID);
-    }
-  },
+				(list) => {
+					let text = `┏❖💠 𝐆𝐑𝐎𝐔𝐏 𝐏𝐀𝐍𝐄𝐋 💠❖┓\n`;
 
-  onReply: async function ({ api, event, Reply }) {
-    const { threadID, messageID, body, senderID } = event;
-    const { author, groupList } = Reply;
+					list.forEach((group, index) => {
+						text += `〔 ${index + 1} 〕 ${group.name || "Unknown Group"}\n`;
+					});
 
-    if (author !== senderID) return;
+					text += `\n┗━━❖━━━━━━━━━❖━━┛`;
+					text += `\n👑 𝐎𝐖𝐍𝐄𝐑: ${VISIBLE_AUTHOR}`;
+					text += `\n\n👉 জয়েন করতে সিরিয়াল নাম্বার রিপ্লাই দিন।`;
 
-    const index = parseInt(body) - 1;
+					return text;
+				},
 
-    if (isNaN(body) || index < 0 || !groupList[index]) {
-      const wrongMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» ❌ ভুল সিরিয়াল নাম্বার 
-» ✅ সঠিক নাম্বার রিপ্লাই দিন!
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-      return api.sendMessage(wrongMsg, threadID, messageID);
-    }
+				(list) => {
+					let text = `${BRAND}\n━━━━━━━━━━━━━━━━━━\n📜 𝐆𝐑𝐎𝐔𝐏 𝐋𝐈𝐒𝐓:\n\n`;
 
-    const targetGroup = groupList[index];
-    const targetThreadID = targetGroup.threadID;
+					list.forEach((group, index) => {
+						text += `» ${index + 1}. ${group.name || "Unknown Group"}\n`;
+					});
 
-    try {
-      await api.addUserToGroup(senderID, targetThreadID);
+					text += `━━━━━━━━━━━━━━━━━━`;
+					text += `\n🔢 জয়েন করতে সিরিয়াল নাম্বার রিপ্লাই দিন!`;
+					text += `\n━━━━━━━━━━━━━━━━━━`;
+					text += `\n🛡️ ARIYAN OFFICIAL SYSTEM`;
 
-      const successMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» ✅ আপনাকে 
-» 🫡 "${targetGroup.name || "গ্রুপে"}" 
-» ✅ অ্যাড করা হয়েছে!
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+					return text;
+				}
+			];
 
-      api.sendMessage(successMsg, threadID, messageID);
+			const msg = designs[designIndex](groupList);
 
-      const alertTargetMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» 🔔 𝗕𝗢𝗦𝗦 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 
-» 👑 এই গ্রুপে জয়েন করেছেন!
-» 🫡 সবাই তাকে সম্মান জানাও 👑
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+			designIndex = (designIndex + 1) % designs.length;
 
-      api.sendMessage(alertTargetMsg, targetThreadID);
+			return api.sendMessage(msg, threadID, (err, info) => {
+				if (err) {
+					console.error("[JOIN SEND ERROR]", err);
+					return;
+				}
 
-    } catch (err) {
-      const failMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
-───────────────
-» ❌ অ্যাড করা যাচ্ছে না! হয় আপনি 
-» 🤧 অলরেডি আছেন বা বট এডমিন না।
-» 🆔 𝐈𝐃: ${targetThreadID}
-───────────────
-» 🧚‍♀️ ‿𝗡𝗜𝗝𝗛𝗨𝗠 𝗖𝗛𝐀𝗧𝗕𝗢𝗧`;
+				global.GoatBot.onReply.set(info.messageID, {
+					commandName: "join",
+					messageID: info.messageID,
+					author: event.senderID,
+					groupList
+				});
+			}, messageID);
 
-      api.sendMessage(failMsg, threadID, messageID);
-    }
-  }
+		} catch (error) {
+			console.error("[JOIN ERROR]", error);
+
+			return api.sendMessage(
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+❌ গ্রুপ লিস্ট পাওয়া যাচ্ছে না।
+🥱 কিছুক্ষণ পর আবার চেষ্টা করুন।
+━━━━━━━━━━━━━━━━━━
+🛡️ ARIYAN OFFICIAL SYSTEM`,
+				threadID,
+				messageID
+			);
+		}
+	},
+
+	onReply: async function ({ api, event, Reply }) {
+		const { threadID, messageID, body, senderID } = event;
+		const { author, groupList } = Reply;
+
+		if (senderID !== author)
+			return;
+
+		const input = (body || "").trim();
+
+		if (!/^\d+$/.test(input)) {
+			return api.sendMessage(
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+❌ ভুল সিরিয়াল নাম্বার!
+✅ সঠিক নাম্বার দিয়ে রিপ্লাই দিন।
+━━━━━━━━━━━━━━━━━━
+🛡️ ARIYAN OFFICIAL SYSTEM`,
+				threadID,
+				messageID
+			);
+		}
+
+		const index = parseInt(input, 10) - 1;
+
+		if (index < 0 || !groupList[index]) {
+			return api.sendMessage(
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+❌ এই সিরিয়াল নাম্বারটি লিস্টে নেই!
+✅ সঠিক নাম্বার দিয়ে আবার চেষ্টা করুন।
+━━━━━━━━━━━━━━━━━━`,
+				threadID,
+				messageID
+			);
+		}
+
+		const targetGroup = groupList[index];
+		const targetThreadID = targetGroup.threadID;
+		const groupName = targetGroup.name || "Selected Group";
+
+		try {
+			await api.addUserToGroup(senderID, targetThreadID);
+
+			api.sendMessage(
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+✅ আপনাকে গ্রুপে যুক্ত করা হয়েছে!
+👥 Group: ${groupName}
+🆔 Group ID: ${targetThreadID}
+━━━━━━━━━━━━━━━━━━
+🛡️ ARIYAN OFFICIAL SYSTEM`,
+				threadID,
+				messageID
+			);
+
+			const alertTargetMsg =
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+🔔 𝐍𝐄𝐖 𝐌𝐄𝐌𝐁𝐄𝐑 𝐉𝐎𝐈𝐍𝐄𝐃!
+👤 একজন নতুন সদস্য গ্রুপে যুক্ত হয়েছেন।
+🛡️ Welcome to the group!
+━━━━━━━━━━━━━━━━━━
+👑 POWERED BY ARIYAN SABBIR`;
+
+			api.sendMessage(alertTargetMsg, targetThreadID);
+
+		} catch (error) {
+			console.error("[JOIN ADD ERROR]", error);
+
+			api.sendMessage(
+				`${BRAND}
+━━━━━━━━━━━━━━━━━━
+❌ গ্রুপে যুক্ত করা যায়নি!
+সম্ভাব্য কারণ:
+• আপনি ইতোমধ্যে গ্রুপে আছেন।
+• বটের Admin Permission নেই।
+• গ্রুপে সদস্য যুক্ত করার সীমাবদ্ধতা রয়েছে।
+🆔 Group ID: ${targetThreadID}
+━━━━━━━━━━━━━━━━━━
+🛡️ ARIYAN OFFICIAL SYSTEM`,
+				threadID,
+				messageID
+			);
+		}
+	}
 };
