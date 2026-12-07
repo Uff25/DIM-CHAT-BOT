@@ -1,12 +1,113 @@
+
 const axios = require("axios");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+const net = require("net");
+const dns = require("dns").promises;
+const http = require("http");
+const https = require("https");
+
+const BRAND = "𝐀𝐑𝐈𝐘𝐀𝐍 𝐒𝐀𝐁𝐁𝐈𝐑";
+const LOCKED_AUTHOR = BRAND;
+const MAX_SIZE = 200 * 1024 * 1024; // 200 MB
+
+const SUPPORTED = {
+  ".mp4": ["video/mp4"],
+  ".mp3": ["audio/mpeg", "audio/mp3"],
+  ".jpg": ["image/jpeg"],
+  ".jpeg": ["image/jpeg"],
+  ".png": ["image/png"],
+  ".gif": ["image/gif"],
+  ".pdf": ["application/pdf"],
+  ".docx": [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ],
+  ".txt": ["text/plain"],
+  ".zip": ["application/zip", "application/x-zip-compressed"]
+};
+
+function isPublicIP(ip) {
+  const version = net.isIP(ip);
+
+  if (version === 4) {
+    const p = ip.split(".").map(Number);
+
+    if (
+      p[0] === 0 ||
+      p[0] === 10 ||
+      p[0] === 127 ||
+      p[0] >= 224 ||
+      (p[0] === 100 && p[1] >= 64 && p[1] <= 127) ||
+      (p[0] === 169 && p[1] === 254) ||
+      (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
+      (p[0] === 192 && p[1] === 168) ||
+      (p[0] === 192 && p[1] === 0 && p[2] === 0) ||
+      (p[0] === 192 && p[1] === 0 && p[2] === 2) ||
+      (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
+      (p[0] === 198 && p[1] === 51 && p[2] === 100) ||
+      (p[0] === 203 && p[1] === 0 && p[2] === 113)
+    ) {
+      return false;
+    }
+
+    return true;
+  }
+
+  if (version === 6) {
+    const normalized = ip.toLowerCase();
+    return normalized.startsWith("2") || normalized.startsWith("3");
+  }
+
+  return false;
+}
+
+async function validateHost(hostname) {
+  if (
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local")
+  ) {
+    throw new Error("PRIVATE_HOST");
+  }
+
+  const addresses = net.isIP(hostname)
+    ? [{ address: hostname }]
+    : await dns.lookup(hostname, { all: true, verbatim: true });
+
+  if (
+    !addresses.length ||
+    addresses.some(item => !isPublicIP(item.address))
+  ) {
+    throw new Error("PRIVATE_HOST");
+  }
+
+  const selected = addresses[0];
+
+  const lookup = (host, options, callback) => {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+
+    if (options && options.all) {
+      return callback(null, addresses);
+    }
+
+    callback(null, selected.address, selected.family);
+  };
+
+  return {
+    httpAgent: new http.Agent({ lookup, keepAlive: false }),
+    httpsAgent: new https.Agent({ lookup, keepAlive: false })
+  };
+}
 
 module.exports = {
   config: {
     name: "download",
-    version: "1.4",
-    author: "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍", // LOCKED AUTHOR
+    version: "2.1.0",
+    author: LOCKED_AUTHOR,
     countDown: 5,
     role: 0,
     shortDescription: "Download media from direct link",
@@ -15,135 +116,235 @@ module.exports = {
   },
 
   onStart: async function ({ api, event, args }) {
+    let loadingMsg = null;
+    let tempFile = null;
 
-    // ===== AUTHOR LOCK SYSTEM =====
-    const LOCKED_AUTHOR = "𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍";
+    const send = message =>
+      api.sendMessage(message, event.threadID, null, event.messageID);
 
+    const removeLoading = () => {
+      if (loadingMsg?.messageID) {
+        try {
+          api.unsendMessage(loadingMsg.messageID);
+        } catch (_) {}
+        loadingMsg = null;
+      }
+    };
+
+    const cleanup = () => {
+      if (tempFile && fs.existsSync(tempFile)) {
+        try {
+          fs.unlinkSync(tempFile);
+        } catch (_) {}
+      }
+      tempFile = null;
+    };
+
+    // AUTHOR LOCK SYSTEM
     if (module.exports.config.author !== LOCKED_AUTHOR) {
-      const lockMsg = 
-`» 👑 𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍 👑
+      return send(
+`» 👑 ${BRAND} 👑
 ───────────────
 » ⛔ 𝗙𝗜𝗟𝗘 𝗟𝗢𝗖𝗞𝗘𝗗
-» ❌ আ্ঁরি্ঁয়া্ঁন ভাই এর নাম 
-» 🤦 পরিবর্তন করা হয়েছে!
-» ⚠️ এই কমান্ডটি নষ্ট করা হলো।
+» ❌ Author পরিবর্তন করা হয়েছে!
+» ⚠️ এই কমান্ডটি বন্ধ করা হলো।
 ───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-
-      return api.sendMessage(
-        lockMsg,
-        event.threadID,
-        event.messageID
-      );
-    }
-    // ==============================
-
-    const url = args[0];
-
-    if (!url) {
-      const usageMsg = 
-`» 👑 𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑
-───────────────
-» ⚠️ অনুগ্রহ করে একটি 
-» ❌ 𝗗𝗶𝗿𝗲𝗰𝘁 𝗟𝗶𝗻𝗸 দিন।
-───────────────
- 💡 ব্যবহার পদ্ধতি:
- 🎀 download https://example.com/video.mp4
-───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-
-      return api.sendMessage(
-        usageMsg,
-        event.threadID,
-        event.messageID
+» 🧚‍♀️ ARIYAN CHAT BOT`
       );
     }
 
-    const supported = [
-      ".mp4", ".mp3",
-      ".jpg", ".jpeg", ".png", ".gif",
-      ".pdf", ".docx", ".txt", ".zip"
-    ];
+    const input = args[0];
 
-    const cleanUrl = url.split("?")[0];
-    const ext = path.extname(cleanUrl).toLowerCase();
-
-    if (!supported.includes(ext)) {
-      const unsupportedMsg = 
-`» 👑 𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑
+    if (!input) {
+      return send(
+`» 👑 ${BRAND} 👑
 ───────────────
-» ❌ 𝗨𝗻𝘀𝘂𝗽𝗽𝗼𝗿𝘁𝗲𝗱 𝗙𝗶𝗹𝗲 𝗧𝘆𝗽𝗲!
+» ⚠️ একটি Direct Link দিন।
+» 💡 ব্যবহার:
+download https://example.com/video.mp4
 ───────────────
-» 📜 সাপোর্ট ফাইল ফরম্যাট:
-» 📁 mp4 mp3 jpg png gif 
-» ✅ pdf docx txt zip
-───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
-
-      return api.sendMessage(
-        unsupportedMsg,
-        event.threadID,
-        event.messageID
+» 📦 সর্বোচ্চ সাইজ: 200 MB
+» 🧚‍♀️ ARIYAN CHAT BOT`
       );
     }
 
-    const fileName = `download${ext}`;
+    let parsedURL;
 
     try {
-      const loadingText = 
-`» 👑 𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑
-───────────────
-» ⏳ 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱𝗶𝗻𝗴...
-» 🚀 অনুগ্রহ করে কিছুক্ষণ 
-» 👑 অপেক্ষা করুন...
-───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+      parsedURL = new URL(input);
 
-      const loadingMsg = await api.sendMessage(
-        loadingText,
+      if (
+        !["http:", "https:"].includes(parsedURL.protocol) ||
+        parsedURL.username ||
+        parsedURL.password
+      ) {
+        throw new Error("INVALID_URL");
+      }
+    } catch (_) {
+      return send(
+`» 👑 ${BRAND} 👑
+───────────────
+» ❌ সঠিক HTTP/HTTPS লিংক দিন।
+───────────────
+» 🧚‍♀️ ARIYAN CHAT BOT`
+      );
+    }
+
+    let ext;
+
+    try {
+      ext = path.extname(
+        decodeURIComponent(parsedURL.pathname)
+      ).toLowerCase();
+    } catch (_) {
+      ext = path.extname(parsedURL.pathname).toLowerCase();
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(SUPPORTED, ext)) {
+      return send(
+`» 👑 ${BRAND} 👑
+───────────────
+» ❌ Unsupported File Type!
+» 📁 Supported:
+MP4, MP3, JPG, JPEG, PNG,
+GIF, PDF, DOCX, TXT, ZIP
+───────────────
+» 🧚‍♀️ ARIYAN CHAT BOT`
+      );
+    }
+
+    try {
+      loadingMsg = await api.sendMessage(
+`» 👑 ${BRAND} 👑
+───────────────
+» ⏳ Downloading...
+» 🚀 অনুগ্রহ করে অপেক্ষা করুন।
+» 📦 সর্বোচ্চ ফাইল সাইজ: 200 MB
+───────────────
+» 🧚‍♀️ ARIYAN CHAT BOT`,
         event.threadID
       );
 
-      const res = await axios.get(url, {
+      const agents = await validateHost(parsedURL.hostname);
+
+      const response = await axios.get(parsedURL.href, {
         responseType: "arraybuffer",
-        timeout: 30000
+        timeout: 120000,
+        maxContentLength: MAX_SIZE,
+        maxBodyLength: MAX_SIZE,
+        maxRedirects: 0,
+        validateStatus: status => status === 200,
+        httpAgent: agents.httpAgent,
+        httpsAgent: agents.httpsAgent,
+        headers: {
+          "User-Agent": "Mozilla/5.0 ARIYAN-CHAT-BOT"
+        }
       });
 
-      fs.writeFileSync(fileName, res.data);
+      const buffer = Buffer.from(response.data);
 
-      api.unsendMessage(loadingMsg.messageID);
+      if (!buffer.length || buffer.length > MAX_SIZE) {
+        throw new Error("FILE_SIZE");
+      }
 
-      const successMsg = 
-`» 👑 𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑
+      const contentType = (
+        response.headers["content-type"] || ""
+      ).split(";")[0].trim().toLowerCase();
+
+      const allowedTypes = SUPPORTED[ext];
+
+      if (
+        contentType &&
+        contentType !== "application/octet-stream" &&
+        !allowedTypes.includes(contentType)
+      ) {
+        throw new Error("INVALID_CONTENT_TYPE");
+      }
+
+      const preview = buffer
+        .subarray(0, 100)
+        .toString("utf8")
+        .trim()
+        .toLowerCase();
+
+      if (
+        preview.startsWith("<!doctype html") ||
+        preview.startsWith("<html") ||
+        preview.startsWith("<head")
+      ) {
+        throw new Error("HTML_RESPONSE");
+      }
+
+      const fileName =
+        `download_${Date.now()}_${crypto.randomBytes(4).toString("hex")}${ext}`;
+
+      tempFile = path.join(__dirname, fileName);
+
+      fs.writeFileSync(tempFile, buffer);
+
+      removeLoading();
+
+      const successText =
+`» 👑 ${BRAND} 👑
 ───────────────
-» 🎉 𝗗𝗼𝘄𝗻𝗹𝗼𝗮𝗱 𝗖𝗼𝗺𝗽𝗹𝗲𝘁𝗲!
-» 📁 ফাইল: ${fileName}
+» 🎉 Download Complete!
+» 📁 File: ${fileName}
+» 📦 Size: ${(buffer.length / (1024 * 1024)).toFixed(2)} MB
 ───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+» 🧚‍♀️ ARIYAN CHAT BOT`;
 
-      return api.sendMessage(
+      const attachment = fs.createReadStream(tempFile);
+
+      api.sendMessage(
         {
-          body: successMsg,
-          attachment: fs.createReadStream(fileName)
+          body: successText,
+          attachment
         },
         event.threadID,
-        () => fs.unlinkSync(fileName)
+        err => {
+          cleanup();
+
+          if (err) {
+            console.error("Attachment send error:", err);
+          }
+        },
+        event.messageID
       );
 
     } catch (err) {
-      console.error(err);
-      const errorMsg = 
-`» 👑 𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑 👑
-───────────────
-» ❌ ডাউনলোড ব্যর্থ হয়েছে!
-» 💥 লিংকটি ভুল বা 𝗗𝗶𝗿𝗲𝗰𝘁 
-» 📉 𝗟𝗶𝗻𝗸 নাও হতে পারে।
-───────────────
-» 🧚‍♀️ ‿𝐀𝐑𝐈𝐘𝐀𝐍 𝗖𝗛𝗔𝗧𝗕𝗢𝗧`;
+      console.error("Download Error:", err.message || err);
+
+      removeLoading();
+      cleanup();
+
+      let reason = "লিংকটি ভুল অথবা সরাসরি ডাউনলোড লিংক নয়।";
+
+      if (err.message === "PRIVATE_HOST") {
+        reason = "নিরাপত্তার কারণে এই সার্ভারের লিংক গ্রহণ করা হয়নি।";
+      } else if (
+        err.message === "FILE_SIZE" ||
+        err.code === "ERR_BAD_RESPONSE" ||
+        err.message?.includes("maxContentLength")
+      ) {
+        reason = "ফাইলটি ২০০ MB সীমার চেয়ে বড় অথবা ডাউনলোড করা যায়নি।";
+      } else if (err.message === "INVALID_CONTENT_TYPE") {
+        reason = "লিংকের ফাইল টাইপ ও আসল ফাইলের ধরন মিলছে না।";
+      } else if (err.message === "HTML_RESPONSE") {
+        reason = "এটি সরাসরি ফাইল লিংক নয়, একটি ওয়েবপেজ।";
+      } else if (err.code === "ECONNABORTED") {
+        reason = "ডাউনলোড করতে বেশি সময় লাগছে। পরে আবার চেষ্টা করুন।";
+      }
 
       return api.sendMessage(
-        errorMsg,
-        event.threadID
+`» 👑 ${BRAND} 👑
+───────────────
+» ❌ Download Failed!
+» 💥 ${reason}
+───────────────
+» 🧚‍♀️ ARIYAN CHAT BOT`,
+        event.threadID,
+        null,
+        event.messageID
       );
     }
   }
