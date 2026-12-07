@@ -169,7 +169,7 @@ module.exports = {
           ctx.font = "bold 24px Impact"; 
           ctx.shadowBlur = 15;
           ctx.shadowColor = "#00ffbb";
-          ctx.fillText("𝐒𝐈𝐘𝐀𝐌-𝐇𝐀𝐒𝐀𝐍", 200 + shakeX, 200 + shakeY);
+          ctx.fillText("𝐀𝐑𝐈𝐘𝐀𝐍-𝐒𝐀𝐁𝐁𝐈𝐑", 200 + shakeX, 200 + shakeY);
         } else {
           ctx.strokeStyle = "#00ff66"; 
           ctx.strokeRect(40, 175, 320, 50);
