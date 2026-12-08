@@ -2,165 +2,89 @@
 module.exports = {
   config: {
     name: "fbkick",
-    version: "14.1.0",
+    version: "13.0.2",
     author: "ARIYAN SABBIR",
-    countDown: 10,
+    countDown: 5,
     role: 2,
-    shortDescription: "Group profile review system",
-    longDescription: "Find incomplete profiles for admin review.",
+    shortDescription: "Premium FB User Cleaner",
+    longDescription: "Group member profile cleaner",
     category: "box chat",
-    guide: "{pn} | {pn} confirm | {pn} cancel"
+    guide: "{pn}"
   },
 
-  onStart: async function ({ api, event, args }) {
+  onStart: async function ({ api, event }) {
     const { threadID, messageID, senderID } = event;
-    const botID = String(api.getCurrentUserID());
 
-    if (!global.fbkickPending) {
-      global.fbkickPending = new Map();
-    }
+    try {
+      // ADMIN CHECK
+      const botAdmins = (global.config?.ADMINBOT || []).map(String);
 
-    // CANCEL REVIEW
-    if (args[0] === "cancel") {
-      const pending = global.fbkickPending.get(threadID);
-
-      if (!pending || pending.adminID !== String(senderID)) {
+      if (!botAdmins.includes(String(senderID))) {
         return api.sendMessage(
-          "❌ তোমার কোনো Pending Review পাওয়া যায়নি।",
-          threadID,
-          messageID
-        );
-      }
-
-      global.fbkickPending.delete(threadID);
-
-      return api.sendMessage(
-`╔━━❖ ✅ REVIEW CANCELLED ❖━━╗
+`╔━━❖ ❌ ACCESS DENIED ❖━━╗
 ┃
-┃ Profile Review বাতিল করা হয়েছে।
-┃ কোনো সদস্যকে সরানো হয়নি।
+┃ শুধুমাত্র BOT ADMIN
+┃ এই কমান্ড ব্যবহার করতে পারবে।
 ┃
 ╚━━❖ ARIYAN SABBIR ❖━━╝`,
-        threadID,
-        messageID
-      );
-    }
-
-    // CONFIRM REVIEW
-    if (args[0] === "confirm") {
-      const pending = global.fbkickPending.get(threadID);
-
-      if (!pending) {
-        return api.sendMessage(
-          "⚠️ কোনো Pending Review পাওয়া যায়নি।",
           threadID,
           messageID
         );
       }
 
-      if (pending.adminID !== String(senderID)) {
+      // THREAD INFO
+      const threadInfo = await api.getThreadInfo(threadID);
+
+      if (!threadInfo || !Array.isArray(threadInfo.userInfo)) {
         return api.sendMessage(
-          "❌ শুধু Review শুরু করা অ্যাডমিনই নিশ্চিত করতে পারবেন।",
+          "❌ Group information পাওয়া যায়নি।",
           threadID,
           messageID
         );
       }
 
-      global.fbkickPending.delete(threadID);
+      const botID = String(api.getCurrentUserID());
 
-      let success = 0;
-      let failed = 0;
-      const failedNames = [];
-
-      for (const user of pending.users) {
-        try {
-          const currentInfo = await api.getThreadInfo(threadID);
-          const currentAdmins = new Set(
-            (currentInfo.adminIDs || []).map(a =>
-              String(typeof a === "string" ? a : a.id)
-            )
-          );
-
-          const stillMember = (currentInfo.userInfo || []).some(
-            u => String(u.id) === user.id
-          );
-
-          if (!stillMember || currentAdmins.has(user.id) || user.id === botID) {
-            continue;
-          }
-
-          await api.removeUserFromGroup(user.id, threadID);
-          success++;
-        } catch (err) {
-          failed++;
-          failedNames.push(user.name || user.id);
-          console.error("FBKICK remove error:", err);
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 1200));
-      }
-
-      return api.sendMessage(
-`╔━━❖ ✅ REVIEW COMPLETE ❖━━╗
-┃
-┃ 👥 নির্বাচিত সদস্য: ${pending.users.length}
-┃ ✅ সফলভাবে সরানো: ${success}
-┃ ❌ ব্যর্থ: ${failed}
-┃
-${failedNames.length
-  ? "┃ ⚠️ ব্যর্থ সদস্য:\n" +
-    failedNames.slice(0, 10).map(n => `┃ • ${n}`).join("\n") + "\n"
-  : ""}╚━━❖ ARIYAN SABBIR ❖━━╝`,
-        threadID,
-        messageID
-      );
-    }
-
-    // SCAN GROUP
-    try {
-      const info = await api.getThreadInfo(threadID);
-
-      if (!info || !Array.isArray(info.userInfo)) {
-        return api.sendMessage(
-          "❌ Group member information পাওয়া যায়নি।",
-          threadID,
-          messageID
-        );
-      }
-
-      const adminIDs = new Set(
-        (info.adminIDs || []).map(a =>
-          String(typeof a === "string" ? a : a.id)
-        )
+      // ADMIN ID CONVERSION
+      const adminIDList = (threadInfo.adminIDs || []).map(a =>
+        String(typeof a === "string" ? a : a.id)
       );
 
-      const candidates = info.userInfo.filter(user => {
-        if (!user.id) return false;
+      // DETECT USERS (Original Logic)
+      const badUsers = threadInfo.userInfo.filter(user => {
+        if (!user || !user.id) return false;
 
-        const id = String(user.id);
+        const userID = String(user.id);
 
-        if (id === String(senderID) || id === botID) return false;
-        if (adminIDs.has(id)) return false;
+        if (userID === String(senderID)) return false;
+        if (userID === botID) return false;
+        if (adminIDList.includes(userID)) return false;
 
         const noGender =
           user.gender === undefined ||
-          user.gender === null ||
-          user.gender === "";
-
-        const noName = !user.name || user.name.trim() === "";
+          user.gender === null;
 
         const noThumb =
           !user.thumbSrc ||
           user.thumbSrc.includes("defaultUser");
 
-        return noGender || noName || noThumb;
+        const noName =
+          !user.name ||
+          user.name.trim() === "";
+
+        return noGender || (noThumb && noName);
       });
 
-      if (candidates.length === 0) {
+      // BOT ADMIN CHECK
+      const botAdmin = adminIDList.includes(botID);
+
+      // NO BAD USER
+      if (badUsers.length === 0) {
         return api.sendMessage(
-`╔━━❖ 🌸 SCAN COMPLETE ❖━━╗
+`╔━━❖ ✅ GROUP CLEAN ❖━━╗
 ┃
-┃ কোনো অসম্পূর্ণ প্রোফাইল পাওয়া যায়নি।
+┃ গ্রুপে কোনো নষ্ট আইডি পাওয়া যায়নি 🌸
+┃ গ্রুপ সম্পূর্ণ পরিষ্কার আছে।
 ┃
 ╚━━❖ ARIYAN SABBIR ❖━━╝`,
           threadID,
@@ -168,68 +92,101 @@ ${failedNames.length
         );
       }
 
-      global.fbkickPending.set(threadID, {
-        adminID: String(senderID),
-        users: candidates.map(user => ({
-          id: String(user.id),
-          name: user.name || "Unknown"
-        }))
-      });
-
-      const list = candidates.slice(0, 20).map((user, index) => {
-        const reasons = [];
-
-        if (!user.name || !user.name.trim()) reasons.push("Name");
-
-        if (
-          !user.thumbSrc ||
-          user.thumbSrc.includes("defaultUser")
-        ) {
-          reasons.push("Profile Picture");
-        }
-
-        if (
-          user.gender === undefined ||
-          user.gender === null ||
-          user.gender === ""
-        ) {
-          reasons.push("Gender");
-        }
-
-        return `┃ ${index + 1}. ${user.name || "Unknown"}\n┃ ID: ${user.id}\n┃ Missing: ${reasons.join(", ")}`;
-      }).join("\n");
-
-      const extra = candidates.length > 20
-        ? `\n┃ ...আরও ${candidates.length - 20} জন`
-        : "";
-
-      return api.sendMessage(
-`╔━━❖ 🔍 PROFILE REVIEW ❖━━╗
+      // BOT ADMIN REQUIRED
+      if (!botAdmin) {
+        return api.sendMessage(
+`╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
 ┃
-┃ মোট অসম্পূর্ণ প্রোফাইল: ${candidates.length}
-┃
-${list}${extra}
+┃ মোট ${badUsers.length} জন Review Candidate পাওয়া গেছে।
 ┃
 ┣━━━━━━━━━━━━━━━━━━
-┃ ⚠️ এগুলো শুধু Review Candidate।
-┃ অসম্পূর্ণ প্রোফাইল মানেই Fake ID নয়।
+┃ ⚠️ আমাকে গ্রুপে Admin বানান।
 ┃
-┃ নিশ্চিত করতে:
-┃ fbkick confirm
+╚━━❖ ARIYAN SABBIR ❖━━╝`,
+          threadID,
+          messageID
+        );
+      }
+
+      // SCAN RESULT
+      await api.sendMessage(
+`╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
 ┃
-┃ বাতিল করতে:
-┃ fbkick cancel
+┃ মোট Candidate: ${badUsers.length} জন
+┃
+┣━━━━━━━━━━━━━━━━━━
+┃ ⏳ ১০ সেকেন্ড পর প্রক্রিয়া শুরু হবে...
 ┃
 ╚━━❖ ARIYAN SABBIR ❖━━╝`,
         threadID,
         messageID
       );
 
-    } catch (error) {
-      console.error("FBKICK scan error:", error);
+      await new Promise(resolve => setTimeout(resolve, 10000));
+
+      await api.sendMessage(
+`╔━━❖ 🇧🇩 FB CLEANER ❖━━╗
+┃
+┃ 👥 Candidate: ${badUsers.length} জন
+┃ ⚡ প্রক্রিয়া শুরু হচ্ছে...
+┃
+╚━━❖ ARIYAN SABBIR ❖━━╝`,
+        threadID
+      );
+
+      let success = 0;
+      let failed = 0;
+      const failedList = [];
+
+      for (const user of badUsers) {
+        try {
+          await api.removeUserFromGroup(
+            String(user.id),
+            threadID
+          );
+          success++;
+        } catch (err) {
+          failed++;
+          failedList.push(user.name || user.id);
+
+          console.error(
+            `FBKICK failed [${user.id}]:`,
+            err
+          );
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+
+      const failedNames = failedList.length > 0
+        ? `┃\n┃ ⚠️ Failed:\n${failedList.slice(0, 10).map(name => `┃ • ${name}`).join("\n")}\n`
+        : "";
 
       return api.sendMessage(
-        "❌ Scan করতে সমস্যা হয়েছে। Bot API ও Admin Permission পরীক্ষা করো।",
+`╔━━❖ ✅ KICK COMPLETE ❖━━╗
+┃
+┣━━━━━━━━━━━━━━━━━━
+┃ 👥 মোট Candidate : ${badUsers.length}
+┃ ✅ সফল           : ${success}
+┃ ❌ ব্যর্থ         : ${failed}
+┃
+${failedNames}┣━━━━━━━━━━━━━━━━━━
+┃ 🛡️ ARIYAN SECURITY SYSTEM
+┃
+╚━━❖ POWERED BY ARIYAN SABBIR ❖━━╝`,
+        threadID,
+        messageID
+      );
+
+    } catch (error) {
+      console.error("[FBKICK ERROR]", error);
+
+      return api.sendMessage(
+`❌ FBKICK চালাতে সমস্যা হয়েছে।
+
+Error: ${error.message || "Unknown error"}
+
+𝐏𝐨𝐰𝐞𝐫𝐞𝐝 𝐛𝐲 𝐀𝐑𝐈𝐘𝐀𝐍 𝐒𝐀𝐁𝐁𝐈𝐑`,
         threadID,
         messageID
       );
