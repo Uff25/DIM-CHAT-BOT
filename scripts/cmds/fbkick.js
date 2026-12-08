@@ -1,50 +1,48 @@
 
+const pendingKicks = new Map();
+
 module.exports = {
   config: {
     name: "fbkick",
-    version: "13.0.3",
+    version: "13.0.4",
     author: "ARIYAN SABBIR",
     countDown: 5,
     role: 2,
-    shortDescription: "Premium FB User Cleaner",
-    longDescription: "Group member profile cleaner",
+    shortDescription: "FB User Cleaner",
+    longDescription: "Scan and confirm group member removal",
     category: "box chat",
     guide: "{pn}"
   },
 
+  // BOT ADMIN CHECK
+  isBotAdmin(senderID) {
+    const admins = [
+      ...(Array.isArray(global.GoatBot?.config?.adminBot)
+        ? global.GoatBot.config.adminBot : []),
+
+      ...(Array.isArray(global.config?.ADMINBOT)
+        ? global.config.ADMINBOT : []),
+
+      ...(Array.isArray(global.config?.adminBot)
+        ? global.config.adminBot : [])
+    ].map(String);
+
+    return admins.includes(String(senderID));
+  },
+
+  // SCAN COMMAND
   onStart: async function ({ api, event }) {
     const { threadID, messageID, senderID } = event;
 
     try {
-      // BOT ADMIN CHECK - GOATBOT V2
-      const botAdmins = [
-        ...(Array.isArray(global.GoatBot?.config?.adminBot)
-          ? global.GoatBot.config.adminBot
-          : []),
-
-        ...(Array.isArray(global.config?.ADMINBOT)
-          ? global.config.ADMINBOT
-          : []),
-
-        ...(Array.isArray(global.config?.adminBot)
-          ? global.config.adminBot
-          : [])
-      ].map(String);
-
-      if (!botAdmins.includes(String(senderID))) {
+      if (!this.isBotAdmin(senderID)) {
         return api.sendMessage(
-`╔━━❖ ❌ ACCESS DENIED ❖━━╗
-┃
-┃ শুধুমাত্র BOT ADMIN
-┃ এই কমান্ড ব্যবহার করতে পারবে।
-┃
-╚━━❖ ARIYAN SABBIR ❖━━╝`,
+          "❌ শুধুমাত্র BOT ADMIN এই কমান্ড ব্যবহার করতে পারবে।",
           threadID,
           messageID
         );
       }
 
-      // GROUP INFORMATION
       const threadInfo = await api.getThreadInfo(threadID);
 
       if (!threadInfo || !Array.isArray(threadInfo.userInfo)) {
@@ -57,19 +55,27 @@ module.exports = {
 
       const botID = String(api.getCurrentUserID());
 
-      const adminIDList = (threadInfo.adminIDs || []).map(a =>
+      const adminIDs = (threadInfo.adminIDs || []).map(a =>
         String(typeof a === "string" ? a : a.id)
       );
 
-      // DETECT REVIEW CANDIDATES
-      const badUsers = threadInfo.userInfo.filter(user => {
+      if (!adminIDs.includes(botID)) {
+        return api.sendMessage(
+          "⚠️ প্রথমে বটকে গ্রুপ Admin বানাও।",
+          threadID,
+          messageID
+        );
+      }
+
+      // CANDIDATE DETECTION
+      const candidates = threadInfo.userInfo.filter(user => {
         if (!user || !user.id) return false;
 
-        const userID = String(user.id);
+        const id = String(user.id);
 
-        if (userID === String(senderID)) return false;
-        if (userID === botID) return false;
-        if (adminIDList.includes(userID)) return false;
+        if (id === String(senderID)) return false;
+        if (id === botID) return false;
+        if (adminIDs.includes(id)) return false;
 
         const noGender =
           user.gender === undefined ||
@@ -86,44 +92,174 @@ module.exports = {
         return noGender || (noThumb && noName);
       });
 
-      // CHECK BOT GROUP ADMIN
-      const botAdmin = adminIDList.includes(botID);
-
-      if (badUsers.length === 0) {
+      if (candidates.length === 0) {
         return api.sendMessage(
-`╔━━❖ ✅ GROUP CLEAN ❖━━╗
-┃
-┃ গ্রুপে কোনো Review Candidate পাওয়া যায়নি 🌸
-┃
-╚━━❖ ARIYAN SABBIR ❖━━╝`,
+          "✅ কোনো Review Candidate পাওয়া যায়নি।",
           threadID,
           messageID
         );
       }
 
-      if (!botAdmin) {
-        return api.sendMessage(
-`╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
+      // LIMIT THE CONFIRMATION LIST
+      const selected = candidates.slice(0, 30);
+
+      const userList = selected.map((user, index) => {
+        const name = user.name || "Unknown User";
+        return `${index + 1}. ${name}\n   ID: ${user.id}`;
+      }).join("\n\n");
+
+      const extra = candidates.length > 30
+        ? `\n\n⚠️ আরও ${candidates.length - 30} জন পাওয়া গেছে, তাদের এই তালিকায় রাখা হয়নি।`
+        : "";
+
+      const message =
+`╔━━❖ 🔍 FBKICK SCAN ❖━━╗
 ┃
-┃ মোট ${badUsers.length} জন Review Candidate পাওয়া গেছে।
+┃ মোট Candidate: ${selected.length} জন
 ┃
 ┣━━━━━━━━━━━━━━━━━━
-┃ ⚠️ আমাকে গ্রুপে Admin বানান।
+${userList}
+${extra}
+┣━━━━━━━━━━━━━━━━━━
 ┃
-╚━━❖ ARIYAN SABBIR ❖━━╝`,
-          threadID,
-          messageID
-        );
-      }
+┃ ⚠️ তালিকাটি যাচাই করো।
+┃
+┃ Kick করতে Reply দাও:
+┃ CONFIRM
+┃
+┃ বাতিল করতে Reply দাও:
+┃ CANCEL
+┃
+╚━━❖ ARIYAN SABBIR ❖━━╝`;
 
-      // REVIEW ONLY - NO AUTOMATIC REMOVAL
+      const sent = await api.sendMessage(
+        message,
+        threadID,
+        messageID
+      );
+
+      // SAVE PENDING CONFIRMATION
+      global.GoatBot.onReply.set(sent.messageID, {
+        commandName: "fbkick",
+        author: String(senderID),
+        candidates: selected,
+        threadID
+      });
+
+    } catch (error) {
+      console.error("[FBKICK SCAN ERROR]", error);
+
       return api.sendMessage(
-`╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
+        `❌ Scan Error: ${error.message}`,
+        threadID,
+        messageID
+      );
+    }
+  },
+
+  // CONFIRMATION HANDLER
+  onReply: async function ({ api, event, Reply }) {
+    const { threadID, messageID, senderID, body } = event;
+
+    try {
+      if (String(senderID) !== String(Reply.author)) {
+        return api.sendMessage(
+          "❌ এই Confirmation শুধু কমান্ড ব্যবহারকারী দিতে পারবে।",
+          threadID,
+          messageID
+        );
+      }
+
+      if (!this.isBotAdmin(senderID)) {
+        return api.sendMessage(
+          "❌ BOT ADMIN Permission পাওয়া যায়নি।",
+          threadID,
+          messageID
+        );
+      }
+
+      const answer = String(body || "").trim().toUpperCase();
+
+      if (answer === "CANCEL") {
+        global.GoatBot.onReply.delete(event.messageReply?.messageID);
+
+        return api.sendMessage(
+          "❎ FBKICK প্রক্রিয়া বাতিল করা হয়েছে।",
+          threadID,
+          messageID
+        );
+      }
+
+      if (answer !== "CONFIRM") {
+        return api.sendMessage(
+          "⚠️ Kick করতে CONFIRM অথবা বাতিল করতে CANCEL লিখে Reply দাও।",
+          threadID,
+          messageID
+        );
+      }
+
+      const botID = String(api.getCurrentUserID());
+      const threadInfo = await api.getThreadInfo(threadID);
+
+      const currentAdmins = (threadInfo.adminIDs || []).map(a =>
+        String(typeof a === "string" ? a : a.id)
+      );
+
+      if (!currentAdmins.includes(botID)) {
+        return api.sendMessage(
+          "⚠️ বট এখন গ্রুপ Admin নয়। Kick করা সম্ভব নয়।",
+          threadID,
+          messageID
+        );
+      }
+
+      await api.sendMessage(
+        "⏳ Confirmation পাওয়া গেছে। নির্বাচিত Candidate-দের যাচাই করে Remove করা হচ্ছে...",
+        threadID,
+        messageID
+      );
+
+      let success = 0;
+      let failed = 0;
+      const failedNames = [];
+
+      for (const user of Reply.candidates) {
+        try {
+          const userID = String(user.id);
+
+          // NEVER REMOVE GROUP ADMINS OR THE BOT
+          if (
+            userID === botID ||
+            currentAdmins.includes(userID)
+          ) {
+            continue;
+          }
+
+          await api.removeUserFromGroup(userID, threadID);
+          success++;
+
+        } catch (error) {
+          failed++;
+          failedNames.push(user.name || user.id);
+          console.error("[FBKICK REMOVE ERROR]", error);
+        }
+
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+
+      return api.sendMessage(
+`╔━━❖ ✅ FBKICK RESULT ❖━━╗
 ┃
-┃ মোট Candidate: ${badUsers.length} জন
+┃ 👥 মোট Candidate: ${Reply.candidates.length}
 ┃
+┃ ✅ সফলভাবে Remove: ${success}
+┃ ❌ ব্যর্থ: ${failed}
+┃
+${failedNames.length
+  ? `┣━━━━━━━━━━━━━━━━━━\n┃ Failed:\n${failedNames.slice(0, 10).map(n => `┃ • ${n}`).join("\n")}\n`
+  : ""}
 ┣━━━━━━━━━━━━━━━━━━
-┃ ⚠️ যাচাই করে প্রয়োজনীয় ব্যবস্থা নিন।
+┃ 🛡️ ARIYAN SECURITY SYSTEM
 ┃
 ╚━━❖ POWERED BY ARIYAN SABBIR ❖━━╝`,
         threadID,
@@ -131,14 +267,10 @@ module.exports = {
       );
 
     } catch (error) {
-      console.error("[FBKICK ERROR]", error);
+      console.error("[FBKICK CONFIRM ERROR]", error);
 
       return api.sendMessage(
-`❌ FBKICK চালাতে সমস্যা হয়েছে।
-
-Error: ${error.message || "Unknown error"}
-
-POWERED BY ARIYAN SABBIR`,
+        `❌ Kick Error: ${error.message}`,
         threadID,
         messageID
       );
