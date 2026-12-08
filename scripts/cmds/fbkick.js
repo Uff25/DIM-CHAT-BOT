@@ -2,7 +2,7 @@
 module.exports = {
   config: {
     name: "fbkick",
-    version: "13.0.2",
+    version: "13.0.3",
     author: "ARIYAN SABBIR",
     countDown: 5,
     role: 2,
@@ -16,8 +16,20 @@ module.exports = {
     const { threadID, messageID, senderID } = event;
 
     try {
-      // ADMIN CHECK
-      const botAdmins = (global.config?.ADMINBOT || []).map(String);
+      // BOT ADMIN CHECK - GOATBOT V2
+      const botAdmins = [
+        ...(Array.isArray(global.GoatBot?.config?.adminBot)
+          ? global.GoatBot.config.adminBot
+          : []),
+
+        ...(Array.isArray(global.config?.ADMINBOT)
+          ? global.config.ADMINBOT
+          : []),
+
+        ...(Array.isArray(global.config?.adminBot)
+          ? global.config.adminBot
+          : [])
+      ].map(String);
 
       if (!botAdmins.includes(String(senderID))) {
         return api.sendMessage(
@@ -32,7 +44,7 @@ module.exports = {
         );
       }
 
-      // THREAD INFO
+      // GROUP INFORMATION
       const threadInfo = await api.getThreadInfo(threadID);
 
       if (!threadInfo || !Array.isArray(threadInfo.userInfo)) {
@@ -45,12 +57,11 @@ module.exports = {
 
       const botID = String(api.getCurrentUserID());
 
-      // ADMIN ID CONVERSION
       const adminIDList = (threadInfo.adminIDs || []).map(a =>
         String(typeof a === "string" ? a : a.id)
       );
 
-      // DETECT USERS (Original Logic)
+      // DETECT REVIEW CANDIDATES
       const badUsers = threadInfo.userInfo.filter(user => {
         if (!user || !user.id) return false;
 
@@ -75,16 +86,14 @@ module.exports = {
         return noGender || (noThumb && noName);
       });
 
-      // BOT ADMIN CHECK
+      // CHECK BOT GROUP ADMIN
       const botAdmin = adminIDList.includes(botID);
 
-      // NO BAD USER
       if (badUsers.length === 0) {
         return api.sendMessage(
 `╔━━❖ ✅ GROUP CLEAN ❖━━╗
 ┃
-┃ গ্রুপে কোনো নষ্ট আইডি পাওয়া যায়নি 🌸
-┃ গ্রুপ সম্পূর্ণ পরিষ্কার আছে।
+┃ গ্রুপে কোনো Review Candidate পাওয়া যায়নি 🌸
 ┃
 ╚━━❖ ARIYAN SABBIR ❖━━╝`,
           threadID,
@@ -92,7 +101,6 @@ module.exports = {
         );
       }
 
-      // BOT ADMIN REQUIRED
       if (!botAdmin) {
         return api.sendMessage(
 `╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
@@ -108,70 +116,14 @@ module.exports = {
         );
       }
 
-      // SCAN RESULT
-      await api.sendMessage(
+      // REVIEW ONLY - NO AUTOMATIC REMOVAL
+      return api.sendMessage(
 `╔━━❖ 🔍 SCAN COMPLETE ❖━━╗
 ┃
 ┃ মোট Candidate: ${badUsers.length} জন
 ┃
 ┣━━━━━━━━━━━━━━━━━━
-┃ ⏳ ১০ সেকেন্ড পর প্রক্রিয়া শুরু হবে...
-┃
-╚━━❖ ARIYAN SABBIR ❖━━╝`,
-        threadID,
-        messageID
-      );
-
-      await new Promise(resolve => setTimeout(resolve, 10000));
-
-      await api.sendMessage(
-`╔━━❖ 🇧🇩 FB CLEANER ❖━━╗
-┃
-┃ 👥 Candidate: ${badUsers.length} জন
-┃ ⚡ প্রক্রিয়া শুরু হচ্ছে...
-┃
-╚━━❖ ARIYAN SABBIR ❖━━╝`,
-        threadID
-      );
-
-      let success = 0;
-      let failed = 0;
-      const failedList = [];
-
-      for (const user of badUsers) {
-        try {
-          await api.removeUserFromGroup(
-            String(user.id),
-            threadID
-          );
-          success++;
-        } catch (err) {
-          failed++;
-          failedList.push(user.name || user.id);
-
-          console.error(
-            `FBKICK failed [${user.id}]:`,
-            err
-          );
-        }
-
-        await new Promise(resolve => setTimeout(resolve, 1500));
-      }
-
-      const failedNames = failedList.length > 0
-        ? `┃\n┃ ⚠️ Failed:\n${failedList.slice(0, 10).map(name => `┃ • ${name}`).join("\n")}\n`
-        : "";
-
-      return api.sendMessage(
-`╔━━❖ ✅ KICK COMPLETE ❖━━╗
-┃
-┣━━━━━━━━━━━━━━━━━━
-┃ 👥 মোট Candidate : ${badUsers.length}
-┃ ✅ সফল           : ${success}
-┃ ❌ ব্যর্থ         : ${failed}
-┃
-${failedNames}┣━━━━━━━━━━━━━━━━━━
-┃ 🛡️ ARIYAN SECURITY SYSTEM
+┃ ⚠️ যাচাই করে প্রয়োজনীয় ব্যবস্থা নিন।
 ┃
 ╚━━❖ POWERED BY ARIYAN SABBIR ❖━━╝`,
         threadID,
@@ -186,7 +138,7 @@ ${failedNames}┣━━━━━━━━━━━━━━━━━━
 
 Error: ${error.message || "Unknown error"}
 
-𝐏𝐨𝐰𝐞𝐫𝐞𝐝 𝐛𝐲 𝐀𝐑𝐈𝐘𝐀𝐍 𝐒𝐀𝐁𝐁𝐈𝐑`,
+POWERED BY ARIYAN SABBIR`,
         threadID,
         messageID
       );
