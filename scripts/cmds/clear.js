@@ -1,40 +1,80 @@
+
 module.exports = {
   config: {
     name: "clear",
-    aliases: [],
-    author: "kshitiz",  
-    version: "2.0",
-    cooldowns: 5,
-    role: 0,
+    aliases: ["clearbot", "clearmsg"],
+    author: "ARIYAN SABBIR",
+    version: "3.0.0",
+    cooldowns: 10,
+    role: 2,
     shortDescription: {
-      en: ""
+      en: "Delete bot messages from the current chat"
     },
     longDescription: {
-      en: "unsent all messages sent by bot"
+      en: "Unsend messages sent by the bot in the current chat"
     },
     category: "owner",
     guide: {
-      en: "{p}{n}"
+      en: "{p}clear"
     }
   },
+
   onStart: async function ({ api, event }) {
+    const threadID = event.threadID;
+    const botID = String(api.getCurrentUserID());
 
-    const unsendBotMessages = async () => {
-      const threadID = event.threadID;
+    try {
+      const messages = await api.getThreadHistory(threadID, 100);
 
-
-      const botMessages = await api.getThreadHistory(threadID, 100); // Adjust the limit as needed 50 = 50 msg
-
-
-      const botSentMessages = botMessages.filter(message => message.senderID === api.getCurrentUserID());
-
-
-      for (const message of botSentMessages) {
-        await api.unsendMessage(message.messageID);
+      if (!Array.isArray(messages) || messages.length === 0) {
+        return api.sendMessage(
+          "❌ কোনো মেসেজ পাওয়া যায়নি!",
+          threadID
+        );
       }
-    };
 
+      const botMessages = messages.filter(message =>
+        String(message.senderID) === botID &&
+        message.messageID
+      );
 
-    await unsendBotMessages();
+      if (botMessages.length === 0) {
+        return api.sendMessage(
+          "ℹ️ এই চ্যাটে বটের কোনো মেসেজ পাওয়া যায়নি!",
+          threadID
+        );
+      }
+
+      let deleted = 0;
+      let failed = 0;
+
+      for (const message of botMessages) {
+        try {
+          await api.unsendMessage(message.messageID);
+          deleted++;
+        } catch (error) {
+          failed++;
+        }
+      }
+
+      return api.sendMessage(
+        `╭━━━〔 ARIYAN CLEAR 〕━━━╮
+┃
+┃ ✅ Deleted: ${deleted}
+┃ ❌ Failed: ${failed}
+┃
+╰━━━━━━━━━━━━━━━━━━╯
+✦ POWERED BY ARIYAN SABBIR`,
+        threadID
+      );
+
+    } catch (error) {
+      console.error("[ARIYAN CLEAR ERROR]", error);
+
+      return api.sendMessage(
+        "❌ মেসেজ ক্লিয়ার করতে সমস্যা হয়েছে!",
+        threadID
+      );
+    }
   }
 };
